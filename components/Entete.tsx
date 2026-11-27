@@ -29,8 +29,8 @@ export default function Entete({
 
   return (
     <header className="sticky top-0 z-20 border-b border-mk-ligne bg-mk-noir/95 backdrop-blur">
-      <div className="mx-auto max-w-5xl space-y-3 p-4">
-        <div className="flex items-center gap-3">
+      <div className="mx-auto max-w-5xl space-y-3 p-3 sm:p-4">
+        <div className="flex items-center gap-2 sm:gap-3">
           {/* Logo non cliquable : les bénévoles ne doivent pas pouvoir remonter vers l'accueil / l'admin */}
           <div className="shrink-0">
             {logoOk ? (
@@ -39,17 +39,18 @@ export default function Entete({
                 ref={imgRef}
                 src="/logo-markadas.png"
                 alt="Markadas"
-                className="h-10 w-auto"
+                className="h-8 w-auto sm:h-10"
                 onError={() => setLogoOk(false)}
               />
             ) : (
-              <span className="mk-titre text-xl text-mk-rouge">Markadas</span>
+              <span className="mk-titre text-lg text-mk-rouge sm:text-xl">Markadas</span>
             )}
           </div>
-          <div className="min-w-0 flex-1 border-l border-mk-ligne pl-3">
-            <h1 className="mk-titre line-clamp-2 break-words text-lg leading-tight sm:text-2xl">{titre}</h1>
+          <div className="min-w-0 flex-1 border-l border-mk-ligne pl-2 sm:pl-3">
+            {/* Plus petit sur téléphone pour qu'un mot comme « COMPÉTITION » ne soit jamais coupé en deux */}
+            <h1 className="mk-titre line-clamp-2 break-words text-base leading-tight sm:text-2xl">{titre}</h1>
             {sousTitre && (
-              <p className="text-xs font-semibold uppercase tracking-wider text-mk-gris">{sousTitre}</p>
+              <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-mk-gris sm:text-xs">{sousTitre}</p>
             )}
           </div>
           <Voyant etat={connexion} />

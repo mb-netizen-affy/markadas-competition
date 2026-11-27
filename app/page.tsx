@@ -29,9 +29,10 @@ export default function Accueil() {
         droite={<Link href="/admin" className="mk-btn mk-btn-contour px-3 py-1.5 text-xs">Admin</Link>}
       />
 
-      <section className="mx-auto max-w-5xl px-4 pb-4 pt-10 text-center">
-        <h2 className="mk-titre text-4xl text-mk-rouge sm:text-6xl">Compétition</h2>
-        <p className="mt-2 text-lg font-bold sm:text-2xl">Bron · Meyzieu · Saint-Priest</p>
+      <section className="mx-auto max-w-5xl px-4 pb-4 pt-8 text-center sm:pt-10">
+        {/* La taille s'adapte à la largeur de l'écran : « COMPÉTITION » tient toujours sur une ligne */}
+        <h2 className="mk-titre whitespace-nowrap text-[clamp(1.6rem,8.5vw,3.75rem)] leading-tight text-mk-rouge">Compétition</h2>
+        <p className="mt-2 text-base font-bold sm:text-2xl">Bron · Meyzieu · Saint-Priest</p>
       </section>
 
       <div className="mx-auto grid max-w-5xl gap-3 p-4 sm:grid-cols-2">

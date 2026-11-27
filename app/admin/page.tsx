@@ -94,12 +94,24 @@ function Administration() {
         titre="Administration"
         sousTitre={`${categories.length} catégories · ${total} danseurs inscrits`}
         droite={
-          <div className="flex shrink-0 gap-2">
-            <Link href="/" className="mk-btn mk-btn-contour px-3 py-1.5 text-xs" aria-label="Accueil">
-              ⌂ Accueil
+          // Sur téléphone, les boutons n'affichent que leur icône pour laisser la place au titre
+          <div className="flex shrink-0 gap-1.5 sm:gap-2">
+            <Link href="/" className="mk-btn mk-btn-contour px-2.5 py-1.5 text-xs sm:px-3" aria-label="Accueil" title="Accueil">
+              <span aria-hidden>⌂</span>
+              <span className="hidden sm:inline">&nbsp;Accueil</span>
             </Link>
-            <button onClick={() => supabase.auth.signOut()} className="mk-btn mk-btn-sombre border border-mk-ligne px-3 py-1.5 text-xs">
-              Déconnexion
+            <button
+              onClick={() => supabase.auth.signOut()}
+              className="mk-btn mk-btn-sombre border border-mk-ligne px-2.5 py-1.5 text-xs sm:px-3"
+              aria-label="Déconnexion"
+              title="Déconnexion"
+            >
+              <svg className="h-3.5 w-3.5 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5" />
+                <path d="M21 12H9" />
+              </svg>
+              <span className="hidden sm:inline">Déconnexion</span>
             </button>
           </div>
         }

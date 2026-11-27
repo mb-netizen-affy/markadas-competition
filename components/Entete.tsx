@@ -47,8 +47,8 @@ export default function Entete({
             )}
           </div>
           <div className="min-w-0 flex-1 border-l border-mk-ligne pl-2 sm:pl-3">
-            {/* Plus petit sur téléphone pour qu'un mot comme « COMPÉTITION » ne soit jamais coupé en deux */}
-            <h1 className="mk-titre line-clamp-2 break-words text-base leading-tight sm:text-2xl">{titre}</h1>
+            {/* La taille suit la largeur de l'écran : « COMPÉTITION », « ADMINISTRATION »… ne sont jamais coupés en plein mot */}
+            <h1 className="mk-titre line-clamp-2 text-[clamp(0.8rem,3.8vw,1.5rem)] leading-tight [overflow-wrap:normal]">{titre}</h1>
             {sousTitre && (
               <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-mk-gris sm:text-xs">{sousTitre}</p>
             )}

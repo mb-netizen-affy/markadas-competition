@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase, REGLAGES_DEFAUT, type Categorie, type Danseur, type Reglages } from "./supabase";
 import { actifs, nbPassages, repartir } from "./competition";
+import { appliquerChangement } from "./tempsReel";
 
 export function useCategorie(slug: string) {
   const [categorie, setCategorie] = useState<Categorie | null>(null);
@@ -42,18 +43,14 @@ export function useCategorie(slug: string) {
 
       channel = supabase
         .channel(`cat-${slug}-${Math.random().toString(36).slice(2)}`)
-        // Danseurs : présences et sélections du jury
+        // Danseurs : présences, sélections du jury, ajouts, suppressions, changements de catégorie.
+        // Pas de filtre par catégorie : Supabase ne filtre pas les suppressions, et un danseur
+        // déplacé dans une autre catégorie doit aussi disparaître de l'ancienne.
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "danseurs", filter: `categorie_id=eq.${cat.id}` },
-          (payload) => {
-            if (payload.eventType === "UPDATE") {
-              const maj = payload.new as Danseur;
-              setDanseurs((prev) => prev.map((d) => (d.id === maj.id ? maj : d)));
-            } else {
-              chargerDanseurs();
-            }
-          }
+          { event: "*", schema: "public", table: "danseurs" },
+          (payload) =>
+            setDanseurs((prev) => appliquerChangement(prev, payload, (d) => d.categorie_id === cat.id))
         )
         // Catégorie modifiée dans l'admin
         .on(
@@ -98,6 +95,18 @@ export function useCategorie(slug: string) {
     }
   }
 
+  // Modifie la catégorie (ex. demi-finale / finale terminée) : affichage immédiat, puis enregistrement
+  async function modifierCategorie(changements: Partial<Categorie>) {
+    if (!categorie) return;
+    const avant = categorie;
+    setCategorie({ ...categorie, ...changements });
+    const { error } = await supabase.from("categories").update(changements).eq("id", categorie.id);
+    if (error) {
+      setCategorie(avant);
+      alert("Erreur d'enregistrement, vérifie le réseau et réessaie.");
+    }
+  }
+
   // Démarre la catégorie : fige la composition des passages du 1er tour
   async function demarrer() {
     if (!categorie) return false;
@@ -121,5 +130,5 @@ export function useCategorie(slug: string) {
     return true;
   }
 
-  return { categorie, danseurs, reglages, chargement, erreur, modifier, demarrer };
+  return { categorie, danseurs, reglages, chargement, erreur, modifier, modifierCategorie, demarrer };
 }

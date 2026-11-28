@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase, type Categorie, type Reglages } from "@/lib/supabase";
 import { maxParPassage, nbPassages, repartir } from "@/lib/competition";
 
@@ -21,12 +21,23 @@ export default function ReglagesPassages({
 }) {
   const [f, setF] = useState(reglages);
   const [enCours, setEnCours] = useState(false);
-  useEffect(() => setF(reglages), [reglages]);
+  // Réglages modifiés ailleurs : on repart des nouvelles valeurs
+  const [base, setBase] = useState(reglages);
+  if (base !== reglages) {
+    setBase(reglages);
+    setF(reglages);
+  }
+  const demarrees = categories.filter((c) => c.demarree).length;
 
   const modifie = f.lignes !== reglages.lignes || f.par_ligne !== reglages.par_ligne;
   const val = (v: string) => Math.max(1, parseInt(v, 10) || 1);
 
   async function enregistrer() {
+    if (demarrees > 0 && !confirm(
+      `${demarrees} catégorie(s) déjà démarrée(s).\n\n` +
+      "Le 1er tour reste figé, mais les passages de demi-finale et de finale seront recomposés " +
+      "tout de suite sur les écrans du jury et des préparateurs. Continuer ?"
+    )) return;
     setEnCours(true);
     const { error } = await supabase
       .from("reglages")
@@ -77,6 +88,13 @@ export default function ReglagesPassages({
           {enCours ? "Enregistrement…" : modifie ? "Enregistrer" : "Enregistré"}
         </button>
       </div>
+
+      {demarrees > 0 && modifie && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+          ⚠️ Compétition en cours ({demarrees} catégorie(s) démarrée(s)) : ce changement recompose les passages
+          de demi-finale et de finale sur les écrans du jury.
+        </p>
+      )}
 
       <div className="overflow-x-auto rounded-md border border-mk-ligne">
         <table className="w-full text-sm">

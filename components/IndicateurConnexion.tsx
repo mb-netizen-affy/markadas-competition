@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase";
 
 type Etat = "connexion" | "connecte" | "hors-ligne";
@@ -8,15 +8,21 @@ type Etat = "connexion" | "connecte" | "hors-ligne";
 // Surveille la connexion au serveur (réseau + temps réel Supabase)
 export function useConnexion(): Etat {
   const [etat, setEtat] = useState<Etat>("connexion");
-  const [reseau, setReseau] = useState(true);
+  // Réseau du téléphone (Wi-Fi / 4G) : lu directement dans le navigateur
+  const reseau = useSyncExternalStore(
+    (maj) => {
+      window.addEventListener("online", maj);
+      window.addEventListener("offline", maj);
+      return () => {
+        window.removeEventListener("online", maj);
+        window.removeEventListener("offline", maj);
+      };
+    },
+    () => navigator.onLine,
+    () => true
+  );
 
   useEffect(() => {
-    setReseau(navigator.onLine);
-    const enLigne = () => setReseau(true);
-    const horsLigne = () => setReseau(false);
-    window.addEventListener("online", enLigne);
-    window.addEventListener("offline", horsLigne);
-
     const channel = supabase
       .channel(`etat-connexion-${Math.random().toString(36).slice(2)}`)
       .subscribe((status) => {
@@ -25,8 +31,6 @@ export function useConnexion(): Etat {
       });
 
     return () => {
-      window.removeEventListener("online", enLigne);
-      window.removeEventListener("offline", horsLigne);
       supabase.removeChannel(channel);
     };
   }, []);

@@ -80,71 +80,44 @@ export default function ImportExcel({
     if (!confirm(
       `Importer ${total} danseurs dans ${lues.length} catégories ?\n\n` +
       "La liste actuelle des danseurs sera remplacée : présences, passages et sélections du jury seront effacés." +
+      "\n\nEn cas d'erreur, rien n'est modifié." +
       (supprimerAbsentes && absentes.length ? `\n\n${absentes.length} catégorie(s) absente(s) du fichier seront supprimées.` : "")
     )) return;
 
     setEnCours(true);
     setMessage("");
     try {
-      // 1. Catégories : mise à jour (piste, ordre) ou création, dans l'ordre des onglets
-      const ids = new Map<string, string>();
+      // Tout est envoyé en une seule fois à la base (fonction importer_competition) :
+      // si quelque chose échoue (réseau, dossard en double…), rien n'est modifié.
       const slugsPris = new Set(categories.map((c) => c.slug));
       let creees = 0;
-      for (let i = 0; i < lues.length; i++) {
-        const l = lues[i];
-        const jury = l.piste === "B" ? 2 : 1;
+      const envoi = lues.map((l, i) => {
         const ex = existante(l.nom);
-        if (ex) {
-          const { error } = await supabase.from("categories").update({ jury, ordre: i + 1 }).eq("id", ex.id);
-          if (error) throw error;
-          ids.set(normaliser(l.nom), ex.id);
-        } else {
-          let slug = normaliser(l.nom) || "categorie";
-          for (let n = 2; slugsPris.has(slug); n++) slug = `${normaliser(l.nom)}${n}`;
-          slugsPris.add(slug);
-          const { data, error } = await supabase
-            .from("categories")
-            .insert({
-              nom: l.nom, slug, jury, ordre: i + 1,
-              nb_passages: 0, passages_rep: 0, passages_finale: 0,
-              retenus_par_passage: [0], retenus_repechage: 0,
-            })
-            .select()
-            .single();
-          if (error) throw error;
-          ids.set(normaliser(l.nom), data.id);
+        let slug = ex?.slug ?? "";
+        if (!ex) {
           creees++;
+          const base = normaliser(l.nom) || "categorie";
+          slug = base;
+          for (let n = 2; slugsPris.has(slug); n++) slug = `${base}${n}`;
+          slugsPris.add(slug);
         }
-      }
-
-      // 2. Catégories absentes du fichier (ex. catégories de test)
-      if (supprimerAbsentes && absentes.length) {
-        const { error } = await supabase.from("categories").delete().in("id", absentes.map((c) => c.id));
-        if (error) throw error;
-      }
-
-      // 3. On repart d'une liste vide
-      await supabase.from("categories").update({ demarree: false }).not("id", "is", null);
-      const { error: errSuppr } = await supabase.from("danseurs").delete().not("id", "is", null);
-      if (errSuppr) throw errSuppr;
-
-      // 4. Danseurs (par paquets de 500), absents par défaut
-      const rows = lues.flatMap((l) =>
-        l.danseurs.map((d) => ({
-          categorie_id: ids.get(normaliser(l.nom))!,
-          dossard: d.dossard,
-          nom: d.nom,
-          prenom: d.prenom,
-          present: false,
-        }))
-      );
-      for (let i = 0; i < rows.length; i += 500) {
-        const { error } = await supabase.from("danseurs").insert(rows.slice(i, i + 500));
-        if (error) throw error;
-      }
+        return {
+          id: ex?.id ?? null,
+          nom: l.nom,
+          slug,
+          jury: l.piste === "B" ? 2 : 1,
+          ordre: i + 1,
+          danseurs: l.danseurs,
+        };
+      });
+      const { data: nb, error } = await supabase.rpc("importer_competition", {
+        p_categories: envoi,
+        p_supprimer: supprimerAbsentes ? absentes.map((c) => c.id) : [],
+      });
+      if (error) throw error;
 
       setMessage(
-        `✅ ${rows.length} danseurs importés dans ${lues.length} catégories` +
+        `✅ ${(nb as number) ?? total} danseurs importés dans ${lues.length} catégories` +
         (creees ? ` · ${creees} catégorie(s) créée(s)` : "") +
         (supprimerAbsentes && absentes.length ? ` · ${absentes.length} supprimée(s)` : "")
       );
@@ -181,7 +154,7 @@ export default function ImportExcel({
           <li>Le titre en haut de l&apos;onglet devient le nom de la catégorie.</li>
           <li>Colonnes lues : <b className="text-mk-texte">NOM</b>, <b className="text-mk-texte">PRENOM</b> et <b className="text-mk-texte">N°</b> (les autres sont ignorées).</li>
           <li>Les numéros réservés sans nom sont ignorés ; les onglets sans colonne N° (ex. DÉMOS) aussi.</li>
-          <li>L&apos;import <b className="text-mk-texte">remplace toute la liste</b> actuelle ; tous les danseurs arrivent « absents ».</li>
+          <li>L&apos;import <b className="text-mk-texte">remplace toute la liste</b> actuelle ; tous les danseurs arrivent « absents ». Il se fait en une seule fois : en cas d&apos;erreur, rien n&apos;est modifié.</li>
         </ul>
       </div>
 

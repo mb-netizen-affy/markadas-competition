@@ -1,4 +1,4 @@
-import type { Danseur, Reglages } from "./supabase";
+import type { Categorie, Danseur, Reglages } from "./supabase";
 
 // Affiche le dossard sur 2 chiffres : 1 → "01"
 export const fmt = (n: number) => String(n).padStart(2, "0");
@@ -33,15 +33,22 @@ export const lettre = (j: number) => (j === 2 ? "B" : "A");
 export const estFinaliste = (d: Danseur) => d.present === true && (d.qualif_t1 || d.qualif_rep);
 
 // Tous les danseurs présents reçoivent une médaille :
-// - 1er tour : sélectionné → finale, sinon → repêchage
-// - Repêchage : sélectionné → finale, sinon → BRONZE
+// - 1er tour : sélectionné → finale, sinon → demi-finale
+// - Demi-finale : sélectionné → finale, sinon → BRONZE
 // - Finale : sélectionné → OR, sinon → ARGENT
-export type Medaille = "or" | "argent" | "bronze" | null;
-export function medaille(d: Danseur): Medaille {
+// Tant que le jury n'a pas validé l'étape, la médaille n'est pas encore connue :
+// « en-cours » (pas encore jugé en demi-finale) ou « finaliste » (finale pas encore jugée).
+export type Medaille = "or" | "argent" | "bronze" | "finaliste" | "en-cours" | null;
+type Etapes = Pick<Categorie, "demi_terminee" | "finale_terminee">;
+export function medaille(d: Danseur, c: Etapes): Medaille {
   if (d.present !== true) return null; // absent
-  if (estFinaliste(d)) return d.or_finale ? "or" : "argent";
-  return "bronze";
+  if (estFinaliste(d)) return c.finale_terminee ? (d.or_finale ? "or" : "argent") : "finaliste";
+  return c.demi_terminee ? "bronze" : "en-cours";
 }
+
+export const LIBELLE_MEDAILLE: Record<Exclude<Medaille, null>, string> = {
+  or: "Or", argent: "Argent", bronze: "Bronze", finaliste: "Finaliste", "en-cours": "En cours",
+};
 
 // Clics du jury : on garde les données cohérentes
 export function basculerT1(d: Danseur): Partial<Danseur> {

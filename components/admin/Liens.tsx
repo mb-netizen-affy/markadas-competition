@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { Categorie } from "@/lib/supabase";
 import { lettre } from "@/lib/competition";
 
@@ -27,9 +27,9 @@ function copier(texte: string) {
 }
 
 export default function Liens({ categories }: { categories: Categorie[] }) {
-  const [origine, setOrigine] = useState("");
+  // Adresse du site (ex. https://markadas-competition.vercel.app), lue dans le navigateur
+  const origine = useSyncExternalStore(() => () => {}, () => window.location.origin, () => "");
   const [copie, setCopie] = useState("");
-  useEffect(() => setOrigine(window.location.origin), []);
 
   function clicCopier(url: string) {
     copier(url);

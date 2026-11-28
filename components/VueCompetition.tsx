@@ -16,13 +16,15 @@ type Onglet = "t1" | "rep" | "finale";
 const titrePassage = (i: number) => `${i + 1}${i === 0 ? "er" : "e"} passage`;
 
 export default function VueCompetition({ slug, lectureSeule = false }: { slug: string; lectureSeule?: boolean }) {
-  const { categorie, danseurs, reglages, chargement, erreur, modifier, demarrer } = useCategorie(slug);
+  const { categorie, danseurs, reglages, chargement, erreur, modifier, modifierCategorie, demarrer } = useCategorie(slug);
   const [demarrage, setDemarrage] = useState(false);
   const [onglet, setOnglet] = useState<Onglet>("t1");
 
   // Seuls les danseurs pointés présents participent (absents par défaut)
   const liste = useMemo(() => actifs(danseurs), [danseurs]);
   const demarree = categorie?.demarree ?? false;
+  const demiTerminee = categorie?.demi_terminee ?? false;
+  const finaleTerminee = categorie?.finale_terminee ?? false;
 
   // 1er tour : passages provisoires avant le démarrage, figés après
   const passagesT1 = useMemo(
@@ -60,6 +62,25 @@ export default function VueCompetition({ slug, lectureSeule = false }: { slug: s
 
   // Préparateurs : aucune couleur ni compteur de sélection (seuls le jury et le secrétariat savent)
   const coche = (f: (d: Danseur) => boolean) => (lectureSeule ? () => false : f);
+
+  // Quand le jury peut toucher les dossards :
+  // 1er tour et demi-finale : catégorie démarrée et demi-finale pas encore validée
+  // finale : demi-finale validée et finale pas encore validée
+  const ouvertT1Demi = demarree && !demiTerminee;
+  const ouvertFinale = demarree && demiTerminee && !finaleTerminee;
+
+  async function validerDemi(v: boolean) {
+    const msg = v
+      ? "Valider la demi-finale ?\n\nLes non-sélectionnés reçoivent le Bronze. Le 1er tour et la demi-finale ne seront plus modifiables (bouton « Rouvrir » si besoin)."
+      : "Rouvrir la demi-finale pour corriger une sélection ?";
+    if (confirm(msg)) await modifierCategorie({ demi_terminee: v });
+  }
+  async function validerFinale(v: boolean) {
+    const msg = v
+      ? "Valider la finale ?\n\nLes médailles d'Or et d'Argent deviennent définitives pour le secrétariat."
+      : "Rouvrir la finale pour corriger une sélection ?";
+    if (confirm(msg)) await modifierCategorie({ finale_terminee: v });
+  }
 
   async function clicDemarrer() {
     const msg =
@@ -146,13 +167,15 @@ export default function VueCompetition({ slug, lectureSeule = false }: { slug: s
                 aRetenir={quotasT1[i]}
                 estCoche={coche((d) => d.qualif_t1)}
                 compteur={!lectureSeule}
-                onClic={demarree ? clic(basculerT1) : undefined}
+                onClic={ouvertT1Demi ? clic(basculerT1) : undefined}
                 consigne={
                   lectureSeule
                     ? "Ordre de passage sur la piste"
                     : !demarree
                       ? "Aperçu · le jury pourra sélectionner une fois la catégorie démarrée"
-                      : "Touchez les dossards qualifiés pour la finale · les autres vont en demi-finale"
+                      : demiTerminee
+                        ? "🔒 Demi-finale validée : le 1er tour n'est plus modifiable"
+                        : "Touchez les dossards qualifiés pour la finale · les autres vont en demi-finale"
                 }
               />
             ))}
@@ -178,15 +201,29 @@ export default function VueCompetition({ slug, lectureSeule = false }: { slug: s
                 aRetenir={quotasRep[i]}
                 estCoche={coche((d) => d.qualif_rep)}
                 compteur={!lectureSeule}
-                onClic={clic(basculerRep)}
+                onClic={ouvertT1Demi ? clic(basculerRep) : undefined}
                 etiquette={retardataires > 0 ? (d) => (estRetardataire(d, demarree) ? "retard" : "") : undefined}
                 consigne={
                   lectureSeule
                     ? "Danseurs à préparer pour la demi-finale"
-                    : "Touchez les dossards qualifiés pour la finale · les autres = Bronze"
+                    : !demarree
+                      ? "Aperçu · le jury pourra sélectionner une fois la catégorie démarrée"
+                      : demiTerminee
+                        ? "🔒 Demi-finale validée"
+                        : "Touchez les dossards qualifiés pour la finale · les autres = Bronze"
                 }
               />
             ))}
+            {!lectureSeule && demarree && repechage.length > 0 && (
+              <Validation
+                fait={demiTerminee}
+                bloque={finaleTerminee}
+                texteValider="✔ Valider la demi-finale"
+                texteFait="Demi-finale validée"
+                aide={finaleTerminee ? "Rouvre d'abord la finale pour modifier la demi-finale" : "À la fin de la demi-finale : les Bronzes deviennent définitifs et la finale s'ouvre"}
+                onClic={validerDemi}
+              />
+            )}
           </>
         )}
 
@@ -210,16 +247,61 @@ export default function VueCompetition({ slug, lectureSeule = false }: { slug: s
                 aRetenir={quotasOr[i]}
                 estCoche={coche((d) => d.or_finale)}
                 compteur={!lectureSeule}
-                onClic={clic(basculerOr)}
-                consigne={lectureSeule ? "Danseurs à préparer pour la finale" : "Doré = médaille d’Or · Non sélectionnés = Argent"}
+                onClic={ouvertFinale ? clic(basculerOr) : undefined}
+                consigne={
+                  lectureSeule
+                    ? "Danseurs à préparer pour la finale"
+                    : !demiTerminee
+                      ? "Aperçu · le jury pourra sélectionner une fois la demi-finale validée"
+                      : finaleTerminee
+                        ? "🔒 Finale validée"
+                        : "Doré = médaille d’Or · Non sélectionnés = Argent"
+                }
                 coulCoche="bg-or text-black"
                 etiquette={lectureSeule ? undefined : (d) => (d.qualif_t1 ? "1T" : "DF")}
               />
             ))}
+            {!lectureSeule && demiTerminee && finale.length > 0 && (
+              <Validation
+                fait={finaleTerminee}
+                texteValider="✔ Valider la finale"
+                texteFait="Finale validée"
+                aide="À la fin de la finale : l'Or et l'Argent deviennent définitifs pour le secrétariat"
+                onClic={validerFinale}
+              />
+            )}
           </>
         )}
       </div>
     </main>
+  );
+}
+
+// Bouton de fin d'étape (« Valider la demi-finale » / « Rouvrir »)
+function Validation({
+  fait, bloque = false, texteValider, texteFait, aide, onClic,
+}: {
+  fait: boolean;
+  bloque?: boolean;
+  texteValider: string;
+  texteFait: string;
+  aide: string;
+  onClic: (v: boolean) => void;
+}) {
+  return (
+    <div className={`mk-carte flex flex-wrap items-center justify-between gap-3 ${fait ? "border-ok/60" : ""}`}>
+      <div className="min-w-0">
+        <p className={`mk-titre ${fait ? "text-ok" : ""}`}>{fait ? `🔒 ${texteFait}` : "Fin de l'étape"}</p>
+        <p className="text-sm text-mk-gris">{aide}</p>
+      </div>
+      {fait ? (
+        <button onClick={() => onClic(false)} disabled={bloque} className="mk-btn mk-btn-sombre border border-mk-ligne">
+          Rouvrir
+        </button>
+      ) : (
+        <button onClick={() => onClic(true)} className="mk-btn bg-ok text-white">{texteValider}</button>
+      )}
+    </div>
   );
 }
 

@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useMemo } from "react";
 import * as XLSX from "xlsx";
 import { useCategorie } from "@/lib/useCategorie";
-import { fmt, medaille, lettre, actifs } from "@/lib/competition";
+import { fmt, medaille, lettre, actifs, LIBELLE_MEDAILLE } from "@/lib/competition";
 import { imprimerResultats } from "@/lib/impression";
 import Entete, { Etat } from "@/components/Entete";
 
 export default function VueSecretariat({ slug }: { slug: string }) {
   const { categorie, danseurs, chargement, erreur } = useCategorie(slug);
 
+  const etapes = { demi_terminee: categorie?.demi_terminee ?? false, finale_terminee: categorie?.finale_terminee ?? false };
   const lignes = useMemo(
-    () => [...danseurs].sort((a, b) => a.dossard - b.dossard).map((d) => ({ d, m: medaille(d) })),
-    [danseurs]
+    () =>
+      [...danseurs]
+        .sort((a, b) => a.dossard - b.dossard)
+        .map((d) => ({ d, m: medaille(d, { demi_terminee: etapes.demi_terminee, finale_terminee: etapes.finale_terminee }) })),
+    [danseurs, etapes.demi_terminee, etapes.finale_terminee]
   );
 
   const totaux = useMemo(() => ({
@@ -33,8 +37,9 @@ export default function VueSecretariat({ slug }: { slug: string }) {
       Nom: d.nom,
       Prénom: d.prenom,
       Présence: d.present === true ? "Présent" : "Absent",
-      "Qualifié finale (1er tour)": d.qualif_t1 ? "X" : "",
-      "Qualifié demi-finale": d.qualif_rep ? "X" : "",
+      "Finale (1er tour)": d.qualif_t1 ? "X" : "",
+      "Finale (demi-finale)": d.qualif_rep ? "X" : "",
+      Résultat: m ? LIBELLE_MEDAILLE[m] : "",
       Bronze: m === "bronze" ? "X" : "",
       Argent: m === "argent" ? "X" : "",
       Or: m === "or" ? "X" : "",
@@ -54,7 +59,8 @@ export default function VueSecretariat({ slug }: { slug: string }) {
   }
   function imprimerDemiFinale() {
     const presents = actifs(danseurs);
-    if (!presents.some((d) => d.qualif_rep) && !confirm("Aucun danseur n'est encore qualifié en demi-finale. Imprimer quand même ?")) return;
+    if (!categorie!.demi_terminee && !confirm("Le jury n'a pas encore validé la demi-finale. Imprimer quand même ?")) return;
+    if (!presents.some((d) => d.qualif_rep) && !confirm("Aucun danseur de la demi-finale n'est encore qualifié pour la finale. Imprimer quand même ?")) return;
     imprimerResultats("demi-finale", categorie!, danseurs);
   }
 
@@ -68,14 +74,30 @@ export default function VueSecretariat({ slug }: { slug: string }) {
         titre={categorie.nom}
         sousTitre={`Secrétariat · Jury ${lettre(categorie.jury)}`}
         droite={
-          <div className="flex shrink-0 gap-2">
-            <Link href={`/espace/secretariat/${lettre(categorie.jury).toLowerCase()}`} className="mk-btn mk-btn-contour px-3 py-1.5 text-xs">
-              ☰ Catégories
+          // Sur téléphone, boutons raccourcis pour laisser la place au nom de la catégorie
+          <div className="flex shrink-0 gap-1.5 sm:gap-2">
+            <Link
+              href={`/espace/secretariat/${lettre(categorie.jury).toLowerCase()}`}
+              className="mk-btn mk-btn-contour px-2.5 py-1.5 text-xs sm:px-3"
+              aria-label="Catégories"
+              title="Catégories"
+            >
+              ☰<span className="hidden sm:inline">&nbsp;Catégories</span>
             </Link>
-            <button onClick={exporter} className="mk-btn mk-btn-rouge text-xs">Export Excel</button>
+            <button onClick={exporter} className="mk-btn mk-btn-rouge px-2.5 text-xs sm:px-4" title="Export Excel">
+              <span className="hidden sm:inline">Export&nbsp;</span>Excel
+            </button>
           </div>
         }
       >
+        {/* Les médailles ne sont définitives qu'une fois l'étape validée par le jury */}
+        {!etapes.finale_terminee && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+            ⏳ {etapes.demi_terminee
+              ? "Bronzes définitifs · Or et Argent connus quand le jury aura validé la finale"
+              : "Résultats provisoires · les médailles s'affichent quand le jury valide la demi-finale puis la finale"}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wide">
           <Puce label="Inscrits" valeur={danseurs.length} />
           <Puce label="Présents" valeur={totaux.presents} couleur="text-ok" />
@@ -105,8 +127,8 @@ export default function VueSecretariat({ slug }: { slug: string }) {
                 <th className="p-3">Nom</th>
                 <th className="p-3">Prénom</th>
                 <th className="p-3">Présence</th>
-                <th className="p-3 text-center">Qualifié direct</th>
-                <th className="p-3 text-center">Qualifié demi-finale</th>
+                <th className="p-3 text-center">Finale<span className="block normal-case">(1er tour)</span></th>
+                <th className="p-3 text-center">Finale<span className="block normal-case">(demi-finale)</span></th>
                 <th className="p-3 text-center text-bronze">Bronze</th>
                 <th className="p-3 text-center text-argent">Argent</th>
                 <th className="p-3 text-center text-or">Or</th>
@@ -124,7 +146,12 @@ export default function VueSecretariat({ slug }: { slug: string }) {
                   </td>
                   <td className="p-3 text-center">{coche(d.qualif_t1)}</td>
                   <td className="p-3 text-center">{coche(d.qualif_rep)}</td>
-                  <td className="p-3 text-center">{pastille("bg-bronze", m === "bronze")}</td>
+                  <td className="p-3 text-center">
+                    {pastille("bg-bronze", m === "bronze")}
+                    {(m === "en-cours" || m === "finaliste") && (
+                      <span className="whitespace-nowrap text-[11px] font-semibold text-mk-gris">{LIBELLE_MEDAILLE[m]}</span>
+                    )}
+                  </td>
                   <td className="p-3 text-center">{pastille("bg-argent", m === "argent")}</td>
                   <td className="p-3 text-center">{pastille("bg-or", m === "or")}</td>
                 </tr>

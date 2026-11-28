@@ -13,10 +13,10 @@ export type Categorie = {
   nb_passages: number;           // passages du 1er tour fixés par l'admin (0 = automatique)
   passages_rep: number;          // passages du repêchage (0 = automatique)
   passages_finale: number;       // passages de la finale (0 = automatique)
-  retenus_par_passage: number[]; // plus utilisé : le jury qualifie librement
-  retenus_repechage: number;     // plus utilisé
   ordre: number;
   demarree: boolean;             // true = 1er tour démarré, passages figés
+  demi_terminee: boolean;        // true = le jury a validé la demi-finale (bronzes définitifs)
+  finale_terminee: boolean;      // true = le jury a validé la finale (or / argent définitifs)
 };
 
 export type Danseur = {

@@ -6,7 +6,7 @@ import { supabase, REGLAGES_DEFAUT, type Categorie, type Danseur, type Reglages 
 import { estFinaliste, nbPassages, lettre } from "@/lib/competition";
 import Entete, { Etat } from "@/components/Entete";
 import { LIBELLES, type RoleEspace } from "@/lib/espace";
-
+import { appliquerChangement, regrouper } from "@/lib/tempsReel";
 
 // Page d'accueil d'un jury (ou de ses préparateurs / de son secrétariat) :
 // uniquement les catégories de ce jury, avec leur avancement en direct.
@@ -19,12 +19,14 @@ export default function VueEspace({ role, numero }: { role: RoleEspace; numero: 
   useEffect(() => {
     let annule = false;
     let connecteUneFois = false;
+    let mesCategories = new Set<string>(); // catégories de ce jury (pour trier les changements reçus)
 
     async function charger() {
       const { data: cats } = await supabase
         .from("categories").select("*").eq("jury", numero).order("ordre");
       if (annule) return;
       setCategories(cats ?? []);
+      mesCategories = new Set((cats ?? []).map((c) => c.id));
 
       const { data: reg } = await supabase.from("reglages").select("*").eq("id", 1).maybeSingle();
       if (!annule && reg) setReglages(reg);
@@ -48,18 +50,14 @@ export default function VueEspace({ role, numero }: { role: RoleEspace; numero: 
     }
 
     charger();
+    const rechargerBientot = regrouper(charger); // un seul rechargement pour une rafale de changements
 
     const channel = supabase
       .channel(`espace-${role}-${numero}-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "danseurs" }, (payload) => {
-        if (payload.eventType === "UPDATE") {
-          const maj = payload.new as Danseur;
-          setDanseurs((prev) => prev.map((d) => (d.id === maj.id ? maj : d)));
-        } else {
-          charger();
-        }
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, () => charger())
+      .on("postgres_changes", { event: "*", schema: "public", table: "danseurs" }, (payload) =>
+        setDanseurs((prev) => appliquerChangement(prev, payload, (d) => mesCategories.has(d.categorie_id)))
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, () => rechargerBientot())
       .on("postgres_changes", { event: "*", schema: "public", table: "reglages" }, (payload) => {
         if (payload.new && "lignes" in payload.new) setReglages(payload.new as Reglages);
       })

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase, type Categorie } from "@/lib/supabase";
 import { normaliser } from "@/lib/texte";
 
@@ -20,8 +20,7 @@ export default function GestionCategories({
     if (categories.some((c) => c.slug === slug)) return alert("Cette catégorie existe déjà.");
     const ordre = Math.max(0, ...categories.map((c) => c.ordre)) + 1;
     const { error } = await supabase.from("categories").insert({
-      nom: nom.trim(), slug, jury: 1, nb_passages: 0, passages_rep: 0, passages_finale: 0,
-      retenus_par_passage: [0], retenus_repechage: 0, ordre,
+      nom: nom.trim(), slug, jury: 1, nb_passages: 0, passages_rep: 0, passages_finale: 0, ordre,
     });
     if (error) alert("Erreur : " + error.message);
     else onChange();
@@ -53,12 +52,22 @@ function CarteCategorie({
 }) {
   const [f, setF] = useState<Categorie>(cat);
   const [enCours, setEnCours] = useState(false);
-  useEffect(() => setF(cat), [cat]);
+  // Catégorie modifiée ailleurs (temps réel, autre onglet) : on repart des nouvelles valeurs
+  const [base, setBase] = useState(cat);
+  if (base !== cat) {
+    setBase(cat);
+    setF(cat);
+  }
+  const slugChange = normaliser(f.slug) !== cat.slug;
 
   const modifie = JSON.stringify(f) !== JSON.stringify(cat);
   const nombre = (v: string) => Math.max(0, parseInt(v, 10) || 0);
 
   async function enregistrer() {
+    if (slugChange && !confirm(
+      `Changer le lien de « ${cat.nom} » ?\n\nLes liens déjà envoyés aux bénévoles pour cette catégorie ne marcheront plus ` +
+      "(les liens par jury, eux, continuent de marcher)."
+    )) return;
     setEnCours(true);
     const { error } = await supabase
       .from("categories")
@@ -81,10 +90,13 @@ function CarteCategorie({
     if (!confirm(
       `Annuler le démarrage de « ${cat.nom} » ?\n\n` +
       "Les passages redeviennent provisoires (recalculés avec les présents). " +
-      "Les sélections du jury sont conservées."
+      "Les sélections du jury sont conservées ; la demi-finale et la finale devront être revalidées."
     )) return;
     await supabase.from("danseurs").update({ passage: null }).eq("categorie_id", cat.id);
-    const { error } = await supabase.from("categories").update({ demarree: false }).eq("id", cat.id);
+    const { error } = await supabase
+      .from("categories")
+      .update({ demarree: false, demi_terminee: false, finale_terminee: false })
+      .eq("id", cat.id);
     if (error) alert("Erreur : " + error.message);
     else onChange();
   }
@@ -130,6 +142,7 @@ function CarteCategorie({
         <label className="space-y-1">
           <span className="block text-xs font-semibold uppercase text-mk-gris">Lien (slug)</span>
           <input value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value })} className={`${champ} w-full`} />
+          {slugChange && <span className="block text-[11px] text-amber-300">⚠️ Les anciens liens de cette catégorie ne marcheront plus</span>}
         </label>
         <label className="space-y-1">
           <span className="block text-xs font-semibold uppercase text-mk-gris">Ordre d&apos;affichage</span>

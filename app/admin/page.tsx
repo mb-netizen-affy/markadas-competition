@@ -11,6 +11,7 @@ import ReglagesPassages from "@/components/admin/ReglagesPassages";
 import SecretariatGeneral from "@/components/admin/SecretariatGeneral";
 import GestionDanseurs from "@/components/admin/GestionDanseurs";
 import Connexion from "@/components/admin/Connexion";
+import { regrouper } from "@/lib/tempsReel";
 import type { Session } from "@supabase/supabase-js";
 
 type Onglet = "categories" | "danseurs" | "import" | "liens" | "secretariat";
@@ -60,21 +61,37 @@ function Administration() {
     setPresents(Object.fromEntries(data.map((c, i) => [c.id, resP[i].count ?? 0])));
   }, []);
 
+  // Chargement, puis mise à jour en direct : étapes des catégories (jury), présences (pointeurs)…
+  // Rechargement au plus toutes les 3 s pour ne pas surcharger pendant la compétition
   useEffect(() => {
-    charger();
+    const rechargerBientot = regrouper(charger, 3000);
+    const channel = supabase
+      .channel(`admin-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, rechargerBientot)
+      .on("postgres_changes", { event: "*", schema: "public", table: "danseurs" }, rechargerBientot)
+      .on("postgres_changes", { event: "*", schema: "public", table: "reglages" }, rechargerBientot)
+      .subscribe();
+    const premierChargement = setTimeout(charger, 0);
+    return () => {
+      clearTimeout(premierChargement);
+      supabase.removeChannel(channel);
+    };
   }, [charger]);
 
   async function remiseAZero() {
     if (!confirm(
       "Remettre la compétition à zéro ?\n\n" +
-      "Tous les danseurs repassent absents ; les passages figés et les sélections du jury seront effacés. " +
+      "Tous les danseurs repassent absents ; les passages figés, les sélections et les validations du jury seront effacés. " +
       "La liste des danseurs est conservée."
     )) return;
     const { error } = await supabase
       .from("danseurs")
       .update({ present: false, qualif_t1: false, qualif_rep: false, or_finale: false, passage: null })
       .not("id", "is", null);
-    const { error: e2 } = await supabase.from("categories").update({ demarree: false }).not("id", "is", null);
+    const { error: e2 } = await supabase
+      .from("categories")
+      .update({ demarree: false, demi_terminee: false, finale_terminee: false })
+      .not("id", "is", null);
     alert(error || e2 ? "Erreur : " + (error ?? e2)!.message : "✅ Compétition remise à zéro");
     charger();
   }

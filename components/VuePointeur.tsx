@@ -9,6 +9,7 @@ import Entete, { Etat } from "@/components/Entete";
 export default function VuePointeur({ slug }: { slug: string }) {
   const { categorie, danseurs, chargement, erreur, modifier } = useCategorie(slug);
   const [recherche, setRecherche] = useState("");
+  const [filtre, setFiltre] = useState<"tous" | "absents" | "presents">("tous");
 
   const stats = useMemo(() => ({
     // Tout le monde est absent par défaut : on ne compte que les présents
@@ -18,13 +19,12 @@ export default function VuePointeur({ slug }: { slug: string }) {
 
   const liste = useMemo(() => {
     const q = recherche.trim().toLowerCase();
-    if (!q) return danseurs;
-    return danseurs.filter((d) =>
-      fmt(d.dossard).includes(q) ||
-      d.nom.toLowerCase().includes(q) ||
-      d.prenom.toLowerCase().includes(q)
-    );
-  }, [danseurs, recherche]);
+    return danseurs.filter((d) => {
+      if (filtre === "absents" && d.present === true) return false;
+      if (filtre === "presents" && d.present !== true) return false;
+      return !q || fmt(d.dossard).includes(q) || d.nom.toLowerCase().includes(q) || d.prenom.toLowerCase().includes(q);
+    });
+  }, [danseurs, recherche, filtre]);
 
   if (chargement) return <Etat texte="Chargement…" />;
   if (erreur || !categorie) return <Etat texte={erreur ?? "Erreur"} erreur />;
@@ -37,10 +37,22 @@ export default function VuePointeur({ slug }: { slug: string }) {
   return (
     <main className="min-h-screen">
       <Entete titre={categorie.nom} sousTitre={`Pointage · Piste ${lettre(categorie.jury)} · ${danseurs.length} inscrits`}>
+        {/* Les compteurs servent aussi de filtre : toucher « Absents » = voir qui reste à pointer */}
         <div className="grid grid-cols-2 gap-2 text-center">
-          <Stat valeur={stats.presents} label="Présents" couleur="text-ok" />
-          <Stat valeur={stats.absents} label="Absents" couleur="text-mk-rouge" />
+          <Stat
+            valeur={stats.presents} label="Présents" couleur="text-ok"
+            actif={filtre === "presents"} onClic={() => setFiltre(filtre === "presents" ? "tous" : "presents")}
+          />
+          <Stat
+            valeur={stats.absents} label="Absents" couleur="text-mk-rouge"
+            actif={filtre === "absents"} onClic={() => setFiltre(filtre === "absents" ? "tous" : "absents")}
+          />
         </div>
+        {filtre !== "tous" && (
+          <button onClick={() => setFiltre("tous")} className="mk-lien w-full text-center text-xs font-bold uppercase">
+            Filtre : {filtre === "absents" ? "absents seulement" : "présents seulement"} · tout afficher ✕
+          </button>
+        )}
         <input
           type="search"
           value={recherche}
@@ -77,17 +89,31 @@ export default function VuePointeur({ slug }: { slug: string }) {
             </button>
           </li>
         ))}
-        {liste.length === 0 && <p className="p-4 text-center text-mk-gris">Aucun résultat</p>}
+        {liste.length === 0 && (
+          <p className="p-4 text-center text-mk-gris">
+            {filtre === "absents" && !recherche ? "✅ Tout le monde est pointé présent" : "Aucun résultat"}
+          </p>
+        )}
       </ul>
     </main>
   );
 }
 
-function Stat({ valeur, label, couleur }: { valeur: number; label: string; couleur: string }) {
+function Stat({
+  valeur, label, couleur, actif, onClic,
+}: { valeur: number; label: string; couleur: string; actif: boolean; onClic: () => void }) {
   return (
-    <div className="rounded-md bg-mk-carte2 py-2">
+    <button
+      onClick={onClic}
+      aria-pressed={actif}
+      className={`rounded-md border-2 py-2 transition active:scale-[0.98] ${
+        actif ? "border-mk-texte bg-mk-ligne" : "border-transparent bg-mk-carte2"
+      }`}
+    >
       <div className={`text-2xl font-extrabold ${couleur}`}>{valeur}</div>
-      <div className="text-[11px] font-bold uppercase tracking-wider text-mk-gris">{label}</div>
-    </div>
+      <div className="text-[11px] font-bold uppercase tracking-wider text-mk-gris">
+        {label} {actif ? "· filtré" : ""}
+      </div>
+    </button>
   );
 }

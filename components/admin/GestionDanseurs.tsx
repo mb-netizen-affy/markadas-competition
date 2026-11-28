@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase, type Categorie, type Danseur } from "@/lib/supabase";
 import { useCategorie } from "@/lib/useCategorie";
 import { fmt } from "@/lib/competition";
@@ -13,15 +13,12 @@ export default function GestionDanseurs({
   categories: Categorie[];
   onChange: () => void;
 }) {
-  const [slug, setSlug] = useState("");
+  const [choix, setChoix] = useState("");
   const [enCours, setEnCours] = useState(false);
-  useEffect(() => {
-    // Catégorie choisie supprimée entre-temps → on revient à la première
-    if ((!slug || !categories.some((c) => c.slug === slug)) && categories.length) setSlug(categories[0].slug);
-    if (!categories.length) setSlug("");
-  }, [categories, slug]);
-
-  const categorieChoisie = categories.find((c) => c.slug === slug);
+  // Catégorie choisie supprimée entre-temps (ou rien de choisi) → on prend la première
+  const categorieChoisie = categories.find((c) => c.slug === choix) ?? categories[0];
+  const slug = categorieChoisie?.slug ?? "";
+  const setSlug = setChoix;
 
   // Double confirmation : on fait taper SUPPRIMER pour éviter un clic malheureux
   const confirmer = (message: string) =>
@@ -32,7 +29,7 @@ export default function GestionDanseurs({
     if (!confirmer(`Supprimer TOUS les danseurs de « ${categorieChoisie.nom} » ?\n\nLa catégorie et ses réglages sont conservés.`)) return;
     setEnCours(true);
     await supabase.from("danseurs").delete().eq("categorie_id", categorieChoisie.id);
-    await supabase.from("categories").update({ demarree: false }).eq("id", categorieChoisie.id);
+    await supabase.from("categories").update({ demarree: false, demi_terminee: false, finale_terminee: false }).eq("id", categorieChoisie.id);
     setEnCours(false);
     onChange();
   }
@@ -46,7 +43,7 @@ export default function GestionDanseurs({
     const { error } = await supabase.from("danseurs").delete().not("id", "is", null);
     const { error: e2 } = avecCategories
       ? await supabase.from("categories").delete().not("id", "is", null)
-      : await supabase.from("categories").update({ demarree: false }).not("id", "is", null);
+      : await supabase.from("categories").update({ demarree: false, demi_terminee: false, finale_terminee: false }).not("id", "is", null);
     setEnCours(false);
     alert(error || e2 ? "Erreur : " + (error ?? e2)!.message : "✅ Suppression effectuée");
     onChange();

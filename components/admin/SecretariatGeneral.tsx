@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { supabase, type Categorie, type Danseur } from "@/lib/supabase";
-import { fmt, medaille, estFinaliste, lettre } from "@/lib/competition";
+import { fmt, medaille, estFinaliste, lettre, LIBELLE_MEDAILLE } from "@/lib/competition";
+import { appliquerChangement } from "@/lib/tempsReel";
 
 // Supabase renvoie 1000 lignes maximum par requête : on charge par paquets
 async function chargerTousLesDanseurs(): Promise<Danseur[]> {
@@ -24,8 +25,12 @@ type Stats = {
   finalistes: number; or: number; argent: number; bronze: number;
 };
 
-function calculer(ds: Danseur[]): Stats {
-  const m = ds.map(medaille);
+// Les médailles ne comptent qu'une fois l'étape validée par le jury (demi-finale / finale terminée)
+function calculer(ds: Danseur[], categories: Map<string, Categorie>): Stats {
+  const m = ds.map((d) => {
+    const c = categories.get(d.categorie_id);
+    return c ? medaille(d, c) : null;
+  });
   return {
     inscrits: ds.length,
     presents: ds.filter((d) => d.present === true).length,
@@ -58,14 +63,9 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
     // Temps réel sur toutes les catégories
     const channel = supabase
       .channel(`secretariat-general-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "danseurs" }, (payload) => {
-        if (payload.eventType === "UPDATE") {
-          const maj = payload.new as Danseur;
-          setDanseurs((prev) => prev.map((d) => (d.id === maj.id ? maj : d)));
-        } else {
-          recharger();
-        }
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "danseurs" }, (payload) =>
+        setDanseurs((prev) => appliquerChangement(prev, payload, () => true))
+      )
       .subscribe((status) => {
         // Après une coupure réseau : on recharge pour rattraper ce qui a changé
         if (status === "SUBSCRIBED") {
@@ -80,11 +80,12 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
     };
   }, []);
 
+  const parId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const lignes = useMemo(
-    () => categories.map((c) => ({ c, s: calculer(danseurs.filter((d) => d.categorie_id === c.id)) })),
-    [categories, danseurs]
+    () => categories.map((c) => ({ c, s: calculer(danseurs.filter((d) => d.categorie_id === c.id), parId) })),
+    [categories, danseurs, parId]
   );
-  const total = useMemo(() => calculer(danseurs), [danseurs]);
+  const total = useMemo(() => calculer(danseurs, parId), [danseurs, parId]);
 
   function exporterTout() {
     const wb = XLSX.utils.book_new();
@@ -93,11 +94,12 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
     const synthese: Record<string, string | number>[] = lignes.map(({ c, s }) => ({
       Catégorie: c.nom, Jury: lettre(c.jury), Inscrits: s.inscrits, Présents: s.presents, Absents: s.absents,
       Finalistes: s.finalistes, Or: s.or, Argent: s.argent, Bronze: s.bronze,
+      Étape: etape(c),
     }));
     synthese.push({
       Catégorie: "TOTAL", Jury: "", Inscrits: total.inscrits, Présents: total.presents,
       Absents: total.absents, Finalistes: total.finalistes,
-      Or: total.or, Argent: total.argent, Bronze: total.bronze,
+      Or: total.or, Argent: total.argent, Bronze: total.bronze, Étape: "",
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(synthese), "Synthèse");
 
@@ -106,12 +108,13 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
     for (const c of categories) {
       const ds = danseurs.filter((d) => d.categorie_id === c.id).sort((a, b) => a.dossard - b.dossard);
       const data = ds.map((d) => {
-        const m = medaille(d);
+        const m = medaille(d, c);
         return {
           Dossard: fmt(d.dossard), Nom: d.nom, Prénom: d.prenom,
           Présence: d.present === true ? "Présent" : "Absent",
-          "Qualifié finale (1er tour)": d.qualif_t1 ? "X" : "",
-          "Qualifié demi-finale": d.qualif_rep ? "X" : "",
+          "Finale (1er tour)": d.qualif_t1 ? "X" : "",
+          "Finale (demi-finale)": d.qualif_rep ? "X" : "",
+          Résultat: m ? LIBELLE_MEDAILLE[m] : "",
           Bronze: m === "bronze" ? "X" : "", Argent: m === "argent" ? "X" : "", Or: m === "or" ? "X" : "",
         };
       });
@@ -171,6 +174,7 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
               <tr key={c.id} className="border-t border-mk-ligne">
                 <td className="p-3">
                   <div className="font-bold uppercase">{c.nom}</div>
+                  <div className="text-[11px] font-semibold text-mk-gris">{etape(c)}</div>
                   <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-mk-carte2">
                     <div className="h-full bg-ok" style={{ width: `${pct(s)}%` }} />
                   </div>
@@ -207,6 +211,14 @@ export default function SecretariatGeneral({ categories }: { categories: Categor
       </div>
     </section>
   );
+}
+
+// Où en est la catégorie : sert à savoir si les médailles sont définitives
+function etape(c: Categorie) {
+  if (c.finale_terminee) return "Terminée";
+  if (c.demi_terminee) return "Finale en cours";
+  if (c.demarree) return "1er tour / demi-finale en cours";
+  return "Pas démarrée";
 }
 
 function Tuile({ label, valeur, couleur = "text-mk-texte" }: { label: string; valeur: number; couleur?: string }) {

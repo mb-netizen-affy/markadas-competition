@@ -42,7 +42,6 @@ function bloc(style: Style, titreListe: string, explication: string, liste: Dans
 
 export function imprimerResultats(type: TypeImpression, categorie: Categorie, danseurs: Danseur[]) {
   const presents = actifs(danseurs); // déjà triés par dossard
-  const heure = new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
   const jury = lettre(categorie.jury);
   let titre: string;
   let contenu: string;
